@@ -1,5 +1,9 @@
-use std::path::PathBuf;
+use anyhow::{Result, ensure, bail};
+use chrono::Local;
 use clap::{Args, Parser};
+
+use std::path::PathBuf;
+use std::process;
 
 #[derive(Parser)]
 #[command(version, about="Simple utility for clear metadata")]
@@ -57,43 +61,35 @@ enum Target {
 }
 
 impl Target {
-    fn from_cli(args: InputArgs) -> Result<Self, String> {
+    fn from_cli(args: InputArgs) -> Result<Self> {
         if let Some(dir) = args.input_dir {
-            if !dir.exists() {
-                let message = format!("Directory {:?} is not exist", dir);
-                return Err(message);
-            }
-            if !dir.is_dir() {
-                let message = format!("File {:?} is not directory", dir);
-                return Err(message);
-            }
+            ensure!(dir.exists(), "Directory {:?} is not exists", dir);
+            ensure!(dir.exists(), "Path {:?} is not directory", dir);
             return Ok(Target::Dir(dir))
         }
 
 
         if let Some(file) = args.input_file {
-            if !file.exists() {
-                let message = format!("File {:?} is not exist", file);
-                return Err(message);
-            }
-            if !file.is_file() {
-                let message = format!("Path {:?} is not file", file);
-                return Err(message);
-            }
+            ensure!(file.exists(), "File {:?} is not exists", file);
+            ensure!(file.exists(), "Path {:?} is not file", file);
             return Ok(Target::File(file))
         }
 
-        return Err(String::from("Ничего не указано"))
+        bail!("Nothing is specified")
     }
 }
 
 fn main() {
-   if let Err(err) = run() {
-       eprintln!("Ошибка: {}", err);
-   } 
+    if let Err(err) = run() {
+        let now = Local::now().format("%Y-%m-%d %H:%M:%S");
+
+        eprintln!("[{}] Error: {:#?}", now, err);
+
+        process::exit(1);
+    }
 }
 
-fn run() -> Result<(), String> {
+fn run() -> Result<()> {
     let cli = Cli::parse();
     let target = Target::from_cli(cli.input)?;
 
