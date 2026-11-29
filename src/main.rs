@@ -5,6 +5,8 @@ use clap::{Args, Parser};
 use std::path::PathBuf;
 use std::process;
 
+use scavenger::files::{self, clear_dir};
+
 #[derive(Parser)]
 #[command(version, about="Simple utility for clear metadata")]
 struct Cli {
@@ -61,18 +63,18 @@ enum Target {
 }
 
 impl Target {
-    fn from_cli(args: InputArgs) -> Result<Self> {
-        if let Some(dir) = args.input_dir {
-            ensure!(dir.exists(), "Directory {:?} is not exists", dir);
-            ensure!(dir.exists(), "Path {:?} is not directory", dir);
-            return Ok(Target::Dir(dir))
+    fn from_cli(args: &InputArgs) -> Result<Self> {
+        if let Some(ref dir) = args.input_dir {
+            ensure!(dir.exists(), "Directory {} is not exists", dir.display());
+            ensure!(dir.exists(), "Path {} is not directory", dir.display());
+            return Ok(Target::Dir(dir.to_path_buf()))
         }
 
 
-        if let Some(file) = args.input_file {
-            ensure!(file.exists(), "File {:?} is not exists", file);
-            ensure!(file.exists(), "Path {:?} is not file", file);
-            return Ok(Target::File(file))
+        if let Some(ref file) = args.input_file {
+            ensure!(file.exists(), "File {} is not exists", file.display());
+            ensure!(file.exists(), "Path {} is not file", file.display());
+            return Ok(Target::File(file.to_path_buf()))
         }
 
         bail!("Nothing is specified")
@@ -91,10 +93,21 @@ fn main() {
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
-    let target = Target::from_cli(cli.input)?;
+    let target = Target::from_cli(&cli.input)?;
 
     match target {
-        Target::Dir(dir) => println!("Функция для обработки каталога: {:?}", dir),
+        Target::Dir(dir) => {
+            println!("Функция для обработки каталога: {:?}", dir);
+            let (input_dir, output_dir, 
+                recursive, recursive_copy, 
+                delete, secure_name
+            ) = (
+                cli.input.input_dir, cli.output.output_dir,
+                cli.output.recursive, cli.output.recursive_copy,
+                cli.output.delete, cli.output.secure_name
+            );
+            clear_dir::process_dir(input_dir.unwrap().as_path(), output_dir.as_path(), recursive, recursive_copy, delete, secure_name)?
+        },
         Target::File(file) => println!("Функция для обработки файла: {:?}", file),
     }
 
