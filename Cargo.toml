@@ -3,8 +3,20 @@ name = "scavenger"
 version = "0.1.0"
 edition = "2024"
 
+[lints.rust]
+warnings = "allow"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 anyhow = "1.0"
 chrono = "0.4"
 rand = "0.8"
+image = { version = "0.25", default-features = false, features = [
+    "jpeg",
+    "png",
+    "webp",
+    "tiff",
+    "bmp",
+    "gif",
+    "avif",
+] }

@@ -1,14 +1,18 @@
-use anyhow::{Result, ensure, bail};
+use anyhow::{Context, Result, bail, ensure};
 use chrono::Local;
 use clap::{Args, Parser};
 
+use std::fs;
 use std::path::PathBuf;
 use std::process;
 
-use scavenger::files::{self, clear_dir};
+use scavenger::files::{clear_dir, clear_file};
 
 #[derive(Parser)]
-#[command(version, about="Simple utility for clear metadata")]
+#[command(
+    version,
+    about = "CLI utility for stripping metadata from images (JPEG, PNG, WebP, TIFF, BMP, GIF, AVIF)"
+)]
 struct Cli {
     #[command(flatten)]
     input: InputArgs,
@@ -18,14 +22,14 @@ struct Cli {
 }
 
 #[derive(Args)]
-#[group(required=true, multiple=false)]
+#[group(required = true, multiple = false)]
 struct InputArgs {
     /// Input directory
-    #[arg(long="input-dir", value_name="DIR")]
+    #[arg(long = "input-dir", value_name = "DIR")]
     input_dir: Option<PathBuf>,
 
-    /// Input directory
-    #[arg(long="input-file", value_name="FILE")]
+    /// Input file
+    #[arg(long = "input-file", value_name = "FILE")]
     input_file: Option<PathBuf>,
 }
 
@@ -44,7 +48,7 @@ struct OutputArgs {
     #[arg(short = 'r', long = "recursive", requires = "input_dir")]
     recursive: bool,
 
-    /// Preserve the structure of recursive directories (only --input-dir and --r)
+    /// Preserve the structure of recursive directories (only --input-dir and -r)
     #[arg(long = "rc", requires_all = ["input_dir", "recursive"])]
     recursive_copy: bool,
 
@@ -65,16 +69,15 @@ enum Target {
 impl Target {
     fn from_cli(args: &InputArgs) -> Result<Self> {
         if let Some(ref dir) = args.input_dir {
-            ensure!(dir.exists(), "Directory {} is not exists", dir.display());
-            ensure!(dir.exists(), "Path {} is not directory", dir.display());
-            return Ok(Target::Dir(dir.to_path_buf()))
+            ensure!(dir.exists(), "Directory {} does not exist", dir.display());
+            ensure!(dir.is_dir(), "Path {} is not a directory", dir.display());
+            return Ok(Target::Dir(dir.to_path_buf()));
         }
 
-
         if let Some(ref file) = args.input_file {
-            ensure!(file.exists(), "File {} is not exists", file.display());
-            ensure!(file.exists(), "Path {} is not file", file.display());
-            return Ok(Target::File(file.to_path_buf()))
+            ensure!(file.exists(), "File {} does not exist", file.display());
+            ensure!(file.is_file(), "Path {} is not a file", file.display());
+            return Ok(Target::File(file.to_path_buf()));
         }
 
         bail!("Nothing is specified")
@@ -84,9 +87,7 @@ impl Target {
 fn main() {
     if let Err(err) = run() {
         let now = Local::now().format("%Y-%m-%d %H:%M:%S");
-
-        eprintln!("[{}] Error: {:#?}", now, err);
-
+        eprintln!("[{}] Error: {:#}", now, err);
         process::exit(1);
     }
 }
@@ -97,18 +98,41 @@ fn run() -> Result<()> {
 
     match target {
         Target::Dir(dir) => {
-            println!("Функция для обработки каталога: {:?}", dir);
-            let (input_dir, output_dir, 
-                recursive, recursive_copy, 
-                delete, secure_name
-            ) = (
-                cli.input.input_dir, cli.output.output_dir,
-                cli.output.recursive, cli.output.recursive_copy,
-                cli.output.delete, cli.output.secure_name
+            fs::create_dir_all(&cli.output.output_dir).with_context(|| {
+                format!("Can't create output directory {:?}", cli.output.output_dir)
+            })?;
+
+            let canon_in = fs::canonicalize(&dir)?;
+            let canon_out = fs::canonicalize(&cli.output.output_dir)?;
+            ensure!(
+                canon_in != canon_out,
+                "Input and output directories must not be the same"
             );
-            clear_dir::process_dir(input_dir.unwrap().as_path(), output_dir.as_path(), recursive, recursive_copy, delete, secure_name)?
-        },
-        Target::File(file) => println!("Функция для обработки файла: {:?}", file),
+
+            let stats = clear_dir::process_dir(
+                dir.as_path(),
+                cli.output.output_dir.as_path(),
+                cli.output.recursive,
+                cli.output.recursive_copy,
+                cli.output.delete,
+                cli.output.secure_name,
+            )?;
+
+            println!(
+                "\nDone! Processed: {}, Skipped: {}, Errors: {}",
+                stats.processed, stats.skipped, stats.errors
+            );
+        }
+        Target::File(file) => {
+            clear_file::process_file(
+                file.as_path(),
+                cli.output.output_dir.as_path(),
+                cli.output.delete,
+                cli.output.secure_name,
+            )?;
+            let now = Local::now().format("%Y-%m-%d %H:%M:%S");
+            println!("[{}] Successful processing: {:?}", now, file);
+        }
     }
 
     Ok(())
