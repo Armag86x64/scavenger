@@ -23,7 +23,7 @@ Unlike tools that edit metadata tags in place, Scavenger decodes images down to 
 Requires the [Rust](https://rust-lang.org) toolchain.
 
 ```bash
-git clone https://github.com/Armag86x64/
+git clone https://github.com/Armag86x64/scavenger
 cd scavenger
 cargo build --release
 ```
