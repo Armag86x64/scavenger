@@ -79,13 +79,6 @@ scavenger --input-dir ./temp_uploads --sn --del
 
 > **Warning:** The `--del` flag permanently removes source files from disk once the anonymized copy has been successfully written.
 
----
-
-## Running Tests
-
-```bash
-cargo test
-```
 
 ---
 
